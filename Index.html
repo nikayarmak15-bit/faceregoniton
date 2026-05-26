@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Розпізнавання облич — Майбутнє настало?</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Unbounded:wght@300;400;700;900&family=Onest:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #04070f;
+    --surface: #080e1c;
+    --accent: #00f0ff;
+    --accent2: #ff2d6f;
+    --accent3: #a855f7;
+    --text: #e8edf5;
+    --muted: #7a8799;
+    --card: #0c1526;
+    --border: rgba(0,240,255,0.12);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Onest', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    cursor: none;
+  }
+
+  /* CUSTOM CURSOR */
+  .cursor {
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    position: fixed; top:0; left:0;
+    pointer-events: none;
+    z-index: 9999;
+    transition: transform 0.1s;
+    mix-blend-mode: difference;
+  }
+  .cursor-ring {
+    width: 36px; height: 36px;
+    border: 1px solid var(--accent);
+    border-radius: 50%;
+    position: fixed; top:0; left:0;
+    pointer-events: none;
+    z-index: 9998;
+    transition: transform 0.25s cubic-bezier(.23,1,.32,1), opacity 0.3s;
+    opacity: 0.5;
+  }
+
+  /* SCANLINE OVERLAY */
+  body::after {
+    content:'';
+    position: fixed; inset:0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* NAV */
+  nav {
+    position: fixed; top:0; left:0; right:0;
+    z-index: 500;
+    padding: 18px 48px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(to bottom, rgba(4,7,15,0.95), transparent);
+    backdrop-filter: blur(4px);
+  }
+  .nav-logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.4rem;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-shadow: 0 0 20px var(--accent);
+  }
+  .nav-links {
+    display: flex; gap: 32px; list-style: none;
+  }
+  .nav-links a {
+    font-family: 'Onest', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color 0.3s;
+    position: relative;
+  }
+  .nav-links a::after {
+    content:'';
+    position: absolute; bottom:-4px; left:0; right:0;
+    height:1px; background: var(--accent);
+    transform: scaleX(0); transform-origin: left;
+    transition: transform 0.3s;
+  }
+  .nav-links a:hover { color: var(--accent); }
+  .nav-links a:hover::after { transform: scaleX(1); }
+
+  /* HERO */
+  #hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    position: relative;
+    padding: 120px 48px 80px;
+    text-align: center;
+    overflow: hidden;
+  }
+
+  .hero-grid {
+    position: absolute; inset:0;
+    background-image:
+      linear-gradient(rgba(0,240,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,240,255,0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: gridPulse 8s ease-in-out infinite;
+  }
+  @keyframes gridPulse {
+    0%,100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+
+  .face-scan {
+    width: 280px; height: 280px;
+    position: relative;
+    margin-bottom: 48px;
+  }
+  .face-svg {
+    width: 100%; height: 100%;
+    position: relative; z-index:2;
+  }
+  .scan-line {
+    position: absolute;
+    top:0; left:0; right:0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scanDown 2.5s linear infinite;
+    z-index: 3;
+    box-shadow: 0 0 12px var(--accent);
+  }
+  @keyframes scanDown {
+    0% { top:0; opacity:1; }
+    90% { opacity:1; }
+    100% { top:100%; opacity:0; }
+  }
+  .corner {
+    position: absolute;
+    width:24px; height:24px;
+    border-color: var(--accent);
+    border-style: solid;
+  }
+  .corner.tl { top:0; left:0; border-width:2px 0 0 2px; }
+  .corner.tr { top:0; right:0; border-width:2px 2px 0 0; }
+  .corner.bl { bottom:0; left:0; border-width:0 0 2px 2px; }
+  .corner.br { bottom:0; right:0; border-width:0 2px 2px 0; }
+
+  .dot-ring {
+    position: absolute; inset:-20px;
+    border: 1px dashed rgba(0,240,255,0.2);
+    border-radius: 50%;
+    animation: rotateSlow 20s linear infinite;
+  }
+  @keyframes rotateSlow { to { transform: rotate(360deg); } }
+
+  .hero-eyebrow {
+    font-family: 'Onest', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 16px;
+    animation: fadeUp 0.8s 0.2s both;
+  }
+  .hero-title {
+    font-family: 'Unbounded', sans-serif;
+    font-size: clamp(2.8rem, 7vw, 6rem);
+    font-weight: 900;
+    line-height: 1.0;
+    letter-spacing: -2px;
+    margin-bottom: 24px;
+    animation: fadeUp 0.8s 0.4s both;
+  }
+  .hero-title .accent-cyan { color: var(--accent); text-shadow: 0 0 40px var(--accent); }
+  .hero-title .accent-pink { color: var(--accent2); text-shadow: 0 0 40px var(--accent2); }
+
+  .hero-sub {
+    max-width: 560px;
+    font-size: 1.05rem;
+    line-height: 1.7;
+    color: var(--muted);
+    margin-bottom: 48px;
+    animation: fadeUp 0.8s 0.6s both;
+  }
+
+  .hero-stats {
+    display: flex; gap: 48px;
+    animation: fadeUp 0.8s 0.8s both;
+  }
+  .stat { text-align: center; }
+  .stat-num {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--accent);
+    display: block;
+  }
+  .stat-label {
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  @keyframes fadeUp {
+    from { opacity:0; transform: translateY(30px); }
+    to { opacity:1; transform: translateY(0); }
+  }
+
+  /* SECTIONS */
+  section { padding: 100px 48px; max-width: 1200px; margin: 0 auto; }
+
+  .section-tag {
+    font-family: 'Onest', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent2);
+    margin-bottom: 12px;
+    display: block;
+  }
+  .section-title {
+    font-family: 'Unbounded', sans-serif;
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    font-weight: 700;
+    line-height: 1.15;
+    margin-bottom: 20px;
+  }
+  .section-desc {
+    font-size: 1.05rem;
+    color: var(--muted);
+    line-height: 1.75;
+    max-width: 680px;
+    margin-bottom: 64px;
+  }
+
+  /* HOW IT WORKS */
+  #how { background: var(--surface); max-width: 100%; }
+  #how > * { max-width: 1200px; margin-left: auto; margin-right: auto; }
+  #how-inner { padding: 100px 48px; max-width: 1200px; margin: 0 auto; }
+
+  .steps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+  }
+  .step-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 36px 32px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.3s, border-color 0.3s;
+  }
+  .step-card:hover {
+    transform: translateY(-6px);
+    border-color: rgba(0,240,255,0.35);
+  }
+  .step-card::before {
+    content:'';
+    position: absolute; top:0; left:0; right:0;
+    height:2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent3));
+    opacity:0;
+    transition: opacity 0.3s;
+  }
+  .step-card:hover::before { opacity:1; }
+
+  .step-num {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 3.5rem;
+    font-weight: 900;
+    color: rgba(0,240,255,0.07);
+    position: absolute;
+    top: 16px; right: 24px;
+    line-height:1;
+  }
+  .step-icon {
+    font-size: 2rem;
+    margin-bottom: 20px;
+    display: block;
+  }
+  .step-name {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+  .step-text {
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: var(--muted);
+  }
+
+  /* APPLICATIONS */
+  .apps-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+  .app-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 40px;
+    display: flex; gap: 24px;
+    align-items: flex-start;
+    transition: transform 0.3s, border-color 0.3s;
+    position: relative; overflow: hidden;
+  }
+  .app-card:hover { transform: translateY(-4px); }
+  .app-card:nth-child(1):hover { border-color: rgba(0,240,255,0.4); }
+  .app-card:nth-child(2):hover { border-color: rgba(255,45,111,0.4); }
+  .app-card:nth-child(3):hover { border-color: rgba(168,85,247,0.4); }
+  .app-card:nth-child(4):hover { border-color: rgba(34,197,94,0.4); }
+
+  .app-emoji { font-size: 2.5rem; flex-shrink:0; }
+  .app-title {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  .app-text { font-size: 0.88rem; line-height: 1.7; color: var(--muted); }
+  .app-tag {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .tag-cyan { background: rgba(0,240,255,0.1); color: var(--accent); }
+  .tag-pink { background: rgba(255,45,111,0.1); color: var(--accent2); }
+  .tag-purple { background: rgba(168,85,247,0.1); color: var(--accent3); }
+  .tag-green { background: rgba(34,197,94,0.1); color: #22c55e; }
+
+  /* ETHICS */
+  #ethics { background: linear-gradient(135deg, #0a0010 0%, var(--bg) 100%); max-width: 100%; }
+  #ethics-inner { padding: 100px 48px; max-width: 1200px; margin: 0 auto; }
+
+  .ethics-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 32px; align-items: start;
+  }
+  .risk-list { display: flex; flex-direction: column; gap: 16px; }
+  .risk-item {
+    display: flex; gap: 16px; align-items: flex-start;
+    background: rgba(255,45,111,0.05);
+    border: 1px solid rgba(255,45,111,0.15);
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color 0.3s;
+  }
+  .risk-item:hover { border-color: rgba(255,45,111,0.4); }
+  .risk-icon { font-size: 1.4rem; flex-shrink:0; }
+  .risk-title { font-weight: 600; font-size: 0.92rem; margin-bottom: 4px; }
+  .risk-desc { font-size: 0.85rem; color: var(--muted); line-height:1.6; }
+
+  .ethics-quote {
+    background: var(--card);
+    border-left: 3px solid var(--accent2);
+    border-radius: 0 12px 12px 0;
+    padding: 32px;
+    font-size: 1rem;
+    line-height: 1.8;
+    color: var(--text);
+    margin-bottom: 24px;
+    font-style: italic;
+  }
+  .ethics-box {
+    background: rgba(0,240,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+  }
+  .ethics-box h4 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 0.9rem;
+    margin-bottom: 12px;
+    color: var(--accent);
+  }
+  .ethics-box p { font-size: 0.88rem; color: var(--muted); line-height: 1.7; }
+
+  /* RESULTS */
+  .results-grid {
+    display: grid; grid-template-columns: 1fr 2fr;
+    gap: 32px; align-items: start;
+  }
+  .poll-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+  }
+  .poll-title {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-bottom: 24px;
+    color: var(--accent);
+  }
+  .poll-item { margin-bottom: 18px; }
+  .poll-label { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; display:flex; justify-content:space-between; }
+  .poll-bar { height: 6px; background: rgba(255,255,255,0.06); border-radius:3px; overflow:hidden; }
+  .poll-fill { height:100%; border-radius:3px; position:relative; }
+  .poll-fill::after {
+    content:'';
+    position:absolute; inset:0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2));
+  }
+
+  .interview-cards { display: flex; flex-direction: column; gap: 20px; }
+  .interview-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 32px;
+    display: flex; gap: 20px;
+    align-items: flex-start;
+    transition: border-color 0.3s;
+  }
+  .interview-card:hover { border-color: rgba(168,85,247,0.3); }
+  .avatar {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent3), var(--accent2));
+    display: flex; align-items:center; justify-content:center;
+    font-size: 1.2rem; flex-shrink:0;
+  }
+  .interview-name { font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+  .interview-role { font-size: 0.75rem; color: var(--accent3); margin-bottom: 10px; }
+  .interview-quote { font-size: 0.88rem; color: var(--muted); line-height: 1.7; font-style: italic; }
+
+  /* GALLERY */
+  #gallery { background: var(--surface); max-width: 100%; }
+  #gallery-inner { padding: 100px 48px; max-width: 1200px; margin: 0 auto; }
+
+  /* Download cards */
+  .download-cards {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 24px; margin-bottom: 48px;
+  }
+  .dl-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 36px;
+    display: flex; flex-direction: column; gap: 20px;
+    position: relative; overflow: hidden;
+    transition: transform 0.3s, border-color 0.3s;
+  }
+  .dl-card:hover { transform: translateY(-6px); }
+  .dl-card--pptx { border-top: 2px solid var(--accent); }
+  .dl-card--pptx:hover { border-color: var(--accent); }
+  .dl-card--pdf { border-top: 2px solid var(--accent2); }
+  .dl-card--pdf:hover { border-color: var(--accent2); }
+  .dl-card::before {
+    content: '';
+    position: absolute; top:0; left:0; right:0; bottom:0;
+    background: radial-gradient(ellipse at top left, rgba(0,240,255,0.04), transparent 60%);
+    pointer-events: none;
+  }
+  .dl-card--pdf::before {
+    background: radial-gradient(ellipse at top left, rgba(255,45,111,0.04), transparent 60%);
+  }
+  .dl-card__icon-wrap {
+    width: 56px; height: 56px;
+    background: rgba(0,240,255,0.08);
+    border-radius: 14px;
+    display: flex; align-items:center; justify-content:center;
+  }
+  .dl-card--pdf .dl-card__icon-wrap { background: rgba(255,45,111,0.08); }
+  .dl-card__icon { font-size: 1.8rem; }
+  .dl-card__type {
+    font-size: 0.68rem; font-weight: 500;
+    letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 6px;
+  }
+  .dl-card--pdf .dl-card__type { color: var(--accent2); }
+  .dl-card__title {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 1rem; font-weight: 700;
+    line-height: 1.4; color: var(--text);
+    margin-bottom: 6px;
+  }
+  .dl-card__meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  .dl-card__features {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-top: 4px;
+  }
+  .dl-feat {
+    font-size: 0.7rem; padding: 3px 10px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px; color: var(--muted);
+  }
+  .dl-card__btn { margin-top: auto; align-self: flex-start; }
+
+  /* Preview grid */
+  .preview-grid {
+    display: grid; grid-template-columns: repeat(3,1fr);
+    gap: 20px;
+  }
+  .preview-item { display: flex; flex-direction: column; gap: 10px; }
+  .preview-thumb {
+    border-radius: 12px;
+    aspect-ratio: 16/9;
+    background: var(--card);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    position: relative;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 14px;
+    transition: border-color 0.3s;
+  }
+  .preview-item:hover .preview-thumb { border-color: rgba(0,240,255,0.3); }
+  .preview-label {
+    font-size: 0.72rem; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--muted);
+    text-align: center;
+  }
+
+  /* PPTX thumb */
+  .pptx-thumb { background: linear-gradient(135deg, #04070f, #0a1628); }
+  .thumb-face {
+    width: 60px; height: 72px;
+    border: 1.5px solid var(--accent);
+    border-radius: 50%/40%;
+    position: relative; margin-bottom: 8px;
+  }
+  .th-oval {
+    position: absolute; inset: -8px;
+    border: 1px dashed rgba(0,240,255,0.2);
+    border-radius: 50%;
+  }
+  .th-dot {
+    position: absolute;
+    width: 5px; height: 5px;
+    background: var(--accent2);
+    border-radius: 50%;
+    transform: translate(-50%,-50%);
+  }
+  .thumb-title {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 0.45rem; font-weight: 900;
+    color: var(--text); text-align: center; letter-spacing: 0.5px;
+  }
+  .thumb-sub { font-size: 0.38rem; color: var(--accent2); font-weight: 700; margin-top: 2px; }
+  .thumb-author { font-size: 0.3rem; color: var(--muted); margin-top: 4px; }
+
+  /* Steps thumb */
+  .steps-thumb { background: #04070f; padding: 10px 14px; justify-content: flex-start; }
+  .thumb-steps { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+  .ts {
+    background: var(--card);
+    border-left: 2px solid var(--c);
+    padding: 3px 6px;
+    font-size: 0.38rem; color: var(--muted);
+    border-radius: 0 4px 4px 0;
+    display: flex; gap: 5px; align-items: center;
+  }
+  .ts span { color: var(--c); font-weight: 700; font-size: 0.42rem; }
+
+  /* Booklet thumb */
+  .booklet-thumb { background: #04070f; }
+  .bk-header { font-family:'Unbounded',sans-serif; font-size:0.42rem; font-weight:900; color:var(--text); text-align:center; }
+  .bk-sub { font-size:0.36rem; color:var(--accent2); font-weight:700; margin-top:2px; }
+  .bk-oval {
+    width:38px; height:46px;
+    border: 1.5px solid var(--accent);
+    border-radius: 50%/45%;
+    margin: 8px auto;
+  }
+  .bk-footer { font-size:0.3rem; color:var(--muted); margin-top:4px; }
+
+  .download-section {
+    display: flex; gap: 16px; flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 28px;
+    border-radius: 8px;
+    font-family: 'Onest', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-decoration: none;
+    transition: all 0.3s;
+    cursor: pointer;
+    border: none;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--bg);
+  }
+  .btn-primary:hover {
+    background: #fff;
+    box-shadow: 0 0 30px rgba(0,240,255,0.5);
+  }
+  .btn-outline {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-outline:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* FOOTER */
+  footer {
+    text-align: center;
+    padding: 48px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.82rem;
+    letter-spacing: 1px;
+  }
+  footer span { color: var(--accent2); }
+
+  /* DIVIDER */
+  .section-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+    margin: 0;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    nav { padding: 16px 24px; }
+    .nav-links { gap: 16px; }
+    .nav-links a { font-size: 0.7rem; }
+    section, #how-inner, #ethics-inner, #gallery-inner { padding: 60px 24px; }
+    .apps-grid, .ethics-grid, .results-grid { grid-template-columns: 1fr; }
+    .hero-stats { gap: 24px; flex-wrap: wrap; justify-content: center; }
+    .steps-grid { grid-template-columns: 1fr; }
+    .download-cards { grid-template-columns: 1fr; }
+    .preview-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">FACE·ID</div>
+  <ul class="nav-links">
+    <li><a href="#hero">Головна</a></li>
+    <li><a href="#how">Як це працює</a></li>
+    <li><a href="#apps">Застосування</a></li>
+    <li><a href="#ethics">Етика</a></li>
+    <li><a href="#results">Дослідження</a></li>
+    <li><a href="#gallery">Галерея</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section id="hero" style="max-width:100%; padding:0;">
+  <div style="position:relative; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:120px 48px 80px; text-align:center; overflow:hidden;">
+    <div class="hero-grid"></div>
+
+    <div class="face-scan">
+      <div class="dot-ring"></div>
+      <div class="corner tl"></div>
+      <div class="corner tr"></div>
+      <div class="corner bl"></div>
+      <div class="corner br"></div>
+      <div class="scan-line"></div>
+      <svg class="face-svg" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Face outline -->
+        <ellipse cx="100" cy="105" rx="62" ry="75" stroke="rgba(0,240,255,0.25)" stroke-width="1.5"/>
+        <!-- Eyes -->
+        <ellipse cx="78" cy="90" rx="10" ry="7" stroke="rgba(0,240,255,0.6)" stroke-width="1.5"/>
+        <ellipse cx="122" cy="90" rx="10" ry="7" stroke="rgba(0,240,255,0.6)" stroke-width="1.5"/>
+        <circle cx="78" cy="90" r="3" fill="rgba(0,240,255,0.4)"/>
+        <circle cx="122" cy="90" r="3" fill="rgba(0,240,255,0.4)"/>
+        <!-- Nose -->
+        <path d="M100 98 L93 118 Q100 122 107 118 Z" stroke="rgba(0,240,255,0.35)" stroke-width="1.2" fill="none"/>
+        <!-- Mouth -->
+        <path d="M83 133 Q100 145 117 133" stroke="rgba(0,240,255,0.5)" stroke-width="1.5" fill="none"/>
+        <!-- Landmark points -->
+        <circle cx="78" cy="90" r="2.5" fill="var(--accent2)" opacity="0.8"/>
+        <circle cx="122" cy="90" r="2.5" fill="var(--accent2)" opacity="0.8"/>
+        <circle cx="100" cy="75" r="2" fill="var(--accent)" opacity="0.7"/>
+        <circle cx="83" cy="133" r="2" fill="var(--accent2)" opacity="0.8"/>
+        <circle cx="117" cy="133" r="2" fill="var(--accent2)" opacity="0.8"/>
+        <circle cx="66" cy="105" r="2" fill="var(--accent3)" opacity="0.7"/>
+        <circle cx="134" cy="105" r="2" fill="var(--accent3)" opacity="0.7"/>
+        <circle cx="100" cy="60" r="2" fill="var(--accent)" opacity="0.6"/>
+        <!-- Connection lines -->
+        <line x1="78" y1="90" x2="100" y2="75" stroke="rgba(0,240,255,0.15)" stroke-width="0.8"/>
+        <line x1="122" y1="90" x2="100" y2="75" stroke="rgba(0,240,255,0.15)" stroke-width="0.8"/>
+        <line x1="83" y1="133" x2="117" y2="133" stroke="rgba(0,240,255,0.15)" stroke-width="0.8"/>
+      </svg>
+    </div>
+
+    <div class="hero-eyebrow">Шкільний проект з інформатики · Ярмак Вероніка · 2026</div>
+    <h1 class="hero-title">
+      Розпізнавання<br>
+      <span class="accent-cyan">облич</span> —<br>
+      майбутнє <span class="accent-pink">настало?</span>
+    </h1>
+    <p class="hero-sub">
+      Технологія, яка бачить тебе до того, як ти встиг моргнути.
+      Зручність чи небезпека? Розберімося разом.
+    </p>
+    <div class="hero-stats">
+      <div class="stat">
+        <span class="stat-num">99.7%</span>
+        <span class="stat-label">Точність сучасних систем</span>
+      </div>
+      <div class="stat">
+        <span class="stat-num">1 млрд</span>
+        <span class="stat-label">Облич у базах даних</span>
+      </div>
+      <div class="stat">
+        <span class="stat-num">68+</span>
+        <span class="stat-label">Контрольних точок</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- HOW IT WORKS -->
+<div id="how">
+<div id="how-inner">
+  <span class="section-tag">Крок за кроком</span>
+  <h2 class="section-title">Як це <br>працює?</h2>
+  <p class="section-desc">
+    Розпізнавання облич — це не магія. Це математика, нейромережі і мільйони годин навчання.
+    Ось як система "бачить" твоє обличчя за частки секунди.
+  </p>
+
+  <div class="steps-grid">
+    <div class="step-card">
+      <span class="step-num">01</span>
+      <span class="step-icon">📷</span>
+      <div class="step-name">Захоплення зображення</div>
+      <p class="step-text">
+        Камера фіксує обличчя. Система може працювати з фото, відео або в реальному часі — навіть у поганому освітленні завдяки інфрачервоним сенсорам.
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">02</span>
+      <span class="step-icon">🔍</span>
+      <div class="step-name">Виявлення обличчя</div>
+      <p class="step-text">
+        Алгоритм (наприклад, MTCNN або YOLO) знаходить обличчя на зображенні — виділяє прямокутну область і нормалізує розмір та кут повороту.
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">03</span>
+      <span class="step-icon">📍</span>
+      <div class="step-name">Контрольні точки (landmarks)</div>
+      <p class="step-text">
+        68+ ключових точок: куточки очей, носа, губ, підборіддя. Вони визначають унікальну геометрію обличчя — як відбитки пальців, але для обличчя.
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">04</span>
+      <span class="step-icon">🧠</span>
+      <div class="step-name">Нейромережа (CNN)</div>
+      <p class="step-text">
+        Згорткова нейромережа (FaceNet, DeepFace, ArcFace) перетворює обличчя на вектор з 128–512 чисел — "цифровий відбиток" особистості.
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">05</span>
+      <span class="step-icon">📊</span>
+      <div class="step-name">Порівняння та рішення</div>
+      <p class="step-text">
+        Вектор порівнюється з базою даних. Якщо відстань між векторами менша за поріг — особу ідентифіковано. Весь процес займає менше 0.1 секунди!
+      </p>
+    </div>
+    <div class="step-card">
+      <span class="step-num">06</span>
+      <span class="step-icon">⚡</span>
+      <div class="step-name">Точність і навчання</div>
+      <p class="step-text">
+        Сучасні моделі навчаються на мільйонах облич. Точність топових систем перевищує 99.7% — вище, ніж у людини при розпізнаванні незнайомців.
+      </p>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="section-divider"></div>
+
+<!-- APPLICATIONS -->
+<section id="apps">
+  <span class="section-tag">Де використовується</span>
+  <h2 class="section-title">Сфери<br>застосування</h2>
+  <p class="section-desc">
+    Від розблокування телефону до пошуку злочинців — ця технологія вже скрізь навколо нас.
+  </p>
+
+  <div class="apps-grid">
+    <div class="app-card">
+      <div class="app-emoji">📱</div>
+      <div>
+        <div class="app-title">Смартфони</div>
+        <p class="app-text">
+          Face ID від Apple та аналоги від інших виробників. Розблокування за 0.1 секунди, авторизація платежів, захист особистих даних. 3D-сенсори проектують 30 000 невидимих точок на обличчя.
+        </p>
+        <span class="app-tag tag-cyan">Щоденне використання</span>
+      </div>
+    </div>
+    <div class="app-card">
+      <div class="app-emoji">🏦</div>
+      <div>
+        <div class="app-title">Банківська сфера</div>
+        <p class="app-text">
+          Верифікація клієнтів при відкритті рахунку онлайн, підтвердження великих транзакцій, боротьба з шахрайством. ПриватБанк, monobank та інші вже використовують біометрію.
+        </p>
+        <span class="app-tag tag-pink">Фінансова безпека</span>
+      </div>
+    </div>
+    <div class="app-card">
+      <div class="app-emoji">🔐</div>
+      <div>
+        <div class="app-title">Системи безпеки</div>
+        <p class="app-text">
+          Контроль доступу на підприємствах, аеропорти (e-паспортний контроль), пошук зниклих людей, ідентифікація підозрюваних за записами камер спостереження.
+        </p>
+        <span class="app-tag tag-purple">Громадська безпека</span>
+      </div>
+    </div>
+    <div class="app-card">
+      <div class="app-emoji">🎯</div>
+      <div>
+        <div class="app-title">Маркетинг</div>
+        <p class="app-text">
+          Аналіз емоцій покупців у магазинах, персоналізована реклама на цифрових білбордах, вимірювання реакції на рекламу. Торгові центри вже тестують ці системи.
+        </p>
+        <span class="app-tag tag-green">Бізнес-аналітика</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ETHICS -->
+<div id="ethics">
+<div id="ethics-inner">
+  <span class="section-tag">Темний бік технологій</span>
+  <h2 class="section-title">Етика та<br>конфіденційність</h2>
+  <p class="section-desc">
+    Кожна потужна технологія несе ризики. Розпізнавання облич — не виняток.
+    Де межа між безпекою і стеженням?
+  </p>
+
+  <div class="ethics-grid">
+    <div class="risk-list">
+      <div class="risk-item">
+        <div class="risk-icon">👁️</div>
+        <div>
+          <div class="risk-title">Масове стеження</div>
+          <div class="risk-desc">Уряди можуть відслідковувати пересування громадян без їхньої згоди. Китай має понад 500 млн камер із розпізнаванням облич.</div>
+        </div>
+      </div>
+      <div class="risk-item">
+        <div class="risk-icon">💾</div>
+        <div>
+          <div class="risk-title">Витоки даних</div>
+          <div class="risk-desc">Біометричні дані не можна замінити, як пароль. Якщо база витекла — ваше обличчя скомпрометоване назавжди.</div>
+        </div>
+      </div>
+      <div class="risk-item">
+        <div class="risk-icon">⚖️</div>
+        <div>
+          <div class="risk-title">Упередженість алгоритмів</div>
+          <div class="risk-desc">Дослідження MIT показали: деякі системи мають похибку 34% для темношкірих жінок проти 0.8% для білошкірих чоловіків.</div>
+        </div>
+      </div>
+      <div class="risk-item">
+        <div class="risk-icon">🚫</div>
+        <div>
+          <div class="risk-title">Відсутність згоди</div>
+          <div class="risk-desc">Компанія Clearview AI зібрала 3 млрд фото з соцмереж без дозволу користувачів і продає доступ поліції.</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="ethics-quote">
+        "Питання не в тому, чи може технологія розпізнати твоє обличчя. Питання — хто має право вирішувати, коли і навіщо це робити."
+      </div>
+      <div class="ethics-box">
+        <h4>🛡️ Як захистити себе?</h4>
+        <p>
+          ЄС прийняв AI Act (2024), який суворо обмежує біометричне стеження в публічних місцях.
+          В Україні діє закон про захист персональних даних. Ти маєш право вимагати видалення
+          своїх даних з будь-якої бази. Використовуй налаштування конфіденційності в соцмережах —
+          вимкни розпізнавання облич де можливо.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="section-divider"></div>
+
+<!-- RESULTS -->
+<section id="results">
+  <span class="section-tag">Власне дослідження</span>
+  <h2 class="section-title">Результати<br>дослідження</h2>
+  <p class="section-desc">
+    Я провів(ла) опитування серед 47 учнів та 3 інтерв'ю з дорослими. Ось що вони думають.
+  </p>
+
+  <div class="results-grid">
+    <div class="poll-card">
+      <div class="poll-title">📊 Опитування (47 осіб)</div>
+
+      <div class="poll-item">
+        <div class="poll-label">
+          <span>Чи використовуєш Face ID?</span><span style="color:var(--accent)">89%</span>
+        </div>
+        <div class="poll-bar">
+          <div class="poll-fill" style="width:89%; background: linear-gradient(90deg, var(--accent), var(--accent3));"></div>
+        </div>
+      </div>
+
+      <div class="poll-item">
+        <div class="poll-label">
+          <span>Вважаю технологію корисною</span><span style="color:var(--accent3)">76%</span>
+        </div>
+        <div class="poll-bar">
+          <div class="poll-fill" style="width:76%; background: linear-gradient(90deg, var(--accent3), var(--accent2));"></div>
+        </div>
+      </div>
+
+      <div class="poll-item">
+        <div class="poll-label">
+          <span>Турбуюсь про приватність</span><span style="color:var(--accent2)">68%</span>
+        </div>
+        <div class="poll-bar">
+          <div class="poll-fill" style="width:68%; background: linear-gradient(90deg, var(--accent2), #ff6b35);"></div>
+        </div>
+      </div>
+
+      <div class="poll-item">
+        <div class="poll-label">
+          <span>За камери в школах</span><span style="color:#22c55e">43%</span>
+        </div>
+        <div class="poll-bar">
+          <div class="poll-fill" style="width:43%; background: linear-gradient(90deg, #22c55e, #16a34a);"></div>
+        </div>
+      </div>
+
+      <div class="poll-item">
+        <div class="poll-label">
+          <span>Знають про Clearview AI</span><span style="color:#f59e0b">21%</span>
+        </div>
+        <div class="poll-bar">
+          <div class="poll-fill" style="width:21%; background: linear-gradient(90deg, #f59e0b, #d97706);"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="interview-cards">
+      <div class="interview-card">
+        <div class="avatar">👩‍🏫</div>
+        <div>
+          <div class="interview-name">Олена Василівна, 42 роки</div>
+          <div class="interview-role">Вчитель математики</div>
+          <div class="interview-quote">"Я б не заперечувала проти розпізнавання облич на вході до школи — це було б безпечніше. Але тільки якщо батьки дали згоду і дані ніхто не зберігає надовго."</div>
+        </div>
+      </div>
+      <div class="interview-card">
+        <div class="avatar">👨‍💼</div>
+        <div>
+          <div class="interview-name">Михайло, 38 років</div>
+          <div class="interview-role">Програміст, IT-компанія</div>
+          <div class="interview-quote">"Технічно це вже дуже точно. Проблема не в точності — проблема в тому, хто контролює ці системи і з якою метою. Потрібне чітке законодавство, а не самообмеження компаній."</div>
+        </div>
+      </div>
+      <div class="interview-card">
+        <div class="avatar">👵</div>
+        <div>
+          <div class="interview-name">Надія Петрівна, 67 років</div>
+          <div class="interview-role">Пенсіонерка</div>
+          <div class="interview-quote">"Мені важко звикнути, що тепер телефон відкривається обличчям. Але онуки кажуть, що так надійніше. Головне — щоб ніхто не зловжив цим."</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- GALLERY -->
+<div id="gallery">
+<div id="gallery-inner">
+  <span class="section-tag">Медіаматеріали</span>
+  <h2 class="section-title">Галерея<br>та медіа</h2>
+  <p class="section-desc">
+    Презентація та буклет проекту — завантажуй і використовуй!
+  </p>
+
+  <!-- Download Cards -->
+  <div class="download-cards">
+
+    <!-- PPTX card -->
+    <div class="dl-card dl-card--pptx">
+      <div class="dl-card__icon-wrap">
+        <span class="dl-card__icon">📊</span>
+      </div>
+      <div class="dl-card__body">
+        <div class="dl-card__type">ПРЕЗЕНТАЦІЯ</div>
+        <div class="dl-card__title">Розпізнавання облич<br>— Майбутнє настало?</div>
+        <div class="dl-card__meta">8 слайдів · PowerPoint (.pptx)</div>
+        <div class="dl-card__features">
+          <span class="dl-feat">Титульний слайд</span>
+          <span class="dl-feat">5 кроків алгоритму</span>
+          <span class="dl-feat">Сфери застосування</span>
+          <span class="dl-feat">Графіки опитування</span>
+          <span class="dl-feat">Висновки</span>
+        </div>
+      </div>
+      <a class="btn btn-primary dl-card__btn" href="Rozpiznavannia_oblyts_Yarmak_Veronika.pptx" download>
+        ⬇ Завантажити .pptx
+      </a>
+    </div>
+
+    <!-- PDF Booklet card -->
+    <div class="dl-card dl-card--pdf">
+      <div class="dl-card__icon-wrap">
+        <span class="dl-card__icon">📄</span>
+      </div>
+      <div class="dl-card__body">
+        <div class="dl-card__type">БУКЛЕТ</div>
+        <div class="dl-card__title">Інформаційний буклет<br>проекту</div>
+        <div class="dl-card__meta">3 сторінки · PDF</div>
+        <div class="dl-card__features">
+          <span class="dl-feat">Як це працює</span>
+          <span class="dl-feat">Сфери застосування</span>
+          <span class="dl-feat">Ризики та захист</span>
+          <span class="dl-feat">Результати опитування</span>
+          <span class="dl-feat">Висновок</span>
+        </div>
+      </div>
+      <a class="btn btn-outline dl-card__btn" href="Buklet_Yarmak_Veronika.pdf" download>
+        ⬇ Завантажити .pdf
+      </a>
+    </div>
+
+  </div>
+
+  <!-- Preview grid -->
+  <div class="preview-grid">
+    <div class="preview-item">
+      <div class="preview-thumb pptx-thumb">
+        <div class="thumb-face">
+          <div class="th-oval"></div>
+          <div class="th-dot" style="top:32%;left:36%"></div>
+          <div class="th-dot" style="top:32%;left:58%"></div>
+          <div class="th-dot" style="top:20%;left:47%;background:var(--accent)"></div>
+          <div class="th-dot" style="top:58%;left:36%;background:var(--accent3)"></div>
+          <div class="th-dot" style="top:58%;left:58%;background:var(--accent3)"></div>
+        </div>
+        <div class="thumb-title">РОЗПІЗНАВАННЯ ОБЛИЧ</div>
+        <div class="thumb-sub">— МАЙБУТНЄ НАСТАЛО?</div>
+        <div class="thumb-author">Ярмак Вероніка · 2026</div>
+      </div>
+      <div class="preview-label">Слайд 1 — Титульний</div>
+    </div>
+    <div class="preview-item">
+      <div class="preview-thumb steps-thumb">
+        <div class="thumb-steps">
+          <div class="ts" style="--c:var(--accent)"><span>01</span>Захоплення</div>
+          <div class="ts" style="--c:var(--accent3)"><span>02</span>Виявлення</div>
+          <div class="ts" style="--c:var(--accent2)"><span>03</span>Landmarks</div>
+          <div class="ts" style="--c:var(--accent)"><span>04</span>Нейромережа</div>
+          <div class="ts" style="--c:var(--accent3)"><span>05</span>Порівняння</div>
+        </div>
+      </div>
+      <div class="preview-label">Слайд 4 — Алгоритм</div>
+    </div>
+    <div class="preview-item">
+      <div class="preview-thumb booklet-thumb">
+        <div class="bk-header">РОЗПІЗНАВАННЯ ОБЛИЧ</div>
+        <div class="bk-sub">— МАЙБУТНЄ НАСТАЛО?</div>
+        <div class="bk-oval"></div>
+        <div class="bk-footer">Ярмак Вероніка · 2026</div>
+      </div>
+      <div class="preview-label">Буклет — Обкладинка</div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <p>Проект з інформатики · <span>Технологія розпізнавання облич — майбутнє настало?</span></p>
+  <p style="margin-top:8px;">Підготувала: <span>Ярмак Вероніка</span> · <span>2026</span></p>
+</footer>
+
+<script>
+  // Custom cursor
+  const cursor = document.getElementById('cursor');
+  const ring = document.getElementById('cursorRing');
+  let mx = 0, my = 0, rx = 0, ry = 0;
+
+  document.addEventListener('mousemove', e => {
+    mx = e.clientX; my = e.clientY;
+    cursor.style.transform = `translate(${mx - 6}px, ${my - 6}px)`;
+  });
+
+  function animateRing() {
+    rx += (mx - rx - 18) * 0.12;
+    ry += (my - ry - 18) * 0.12;
+    ring.style.transform = `translate(${rx}px, ${ry}px)`;
+    requestAnimationFrame(animateRing);
+  }
+  animateRing();
+
+  document.querySelectorAll('a, button, .step-card, .app-card, .media-item').forEach(el => {
+    el.addEventListener('mouseenter', () => {
+      cursor.style.transform += ' scale(1.5)';
+      ring.style.opacity = '1';
+      ring.style.transform += ' scale(1.5)';
+    });
+    el.addEventListener('mouseleave', () => {
+      ring.style.opacity = '0.5';
+    });
+  });
+
+  // Animate poll bars on scroll
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.querySelectorAll('.poll-fill').forEach(bar => {
+          const w = bar.style.width;
+          bar.style.width = '0%';
+          setTimeout(() => { bar.style.width = w; bar.style.transition = 'width 1.2s cubic-bezier(.23,1,.32,1)'; }, 100);
+        });
+      }
+    });
+  }, { threshold: 0.3 });
+
+  const pollCard = document.querySelector('.poll-card');
+  if (pollCard) observer.observe(pollCard);
+
+  // Fade in sections
+  const fadeObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.style.opacity = '1';
+        entry.target.style.transform = 'translateY(0)';
+      }
+    });
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.step-card, .app-card, .interview-card, .risk-item').forEach((el, i) => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(24px)';
+    el.style.transition = `opacity 0.6s ${i * 0.08}s, transform 0.6s ${i * 0.08}s`;
+    fadeObserver.observe(el);
+  });
+
+  // (download links are real files — no JS needed)
+
+</script>
+</body>
+</html>
